@@ -86,6 +86,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::get('/scanner', [AdminController::class, 'scanner'])->name('scanner');
         Route::post('/scan', [AdminController::class, 'scanTicket'])->name('scan');
+        Route::post('/scan/clear', [AdminController::class, 'clearScans'])->name('scan.clear');
+        Route::delete('/scan/{id}', [AdminController::class, 'deleteScan'])->name('scan.delete');
         Route::get('/eticket/{ticket_code}/pdf', [AdminController::class, 'downloadEticket'])->name('eticket.pdf');
         // Event Management
         Route::get('/events', [AdminController::class, 'events'])->name('events');

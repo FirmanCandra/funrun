@@ -386,10 +386,81 @@ class AdminController extends Controller
         return redirect()->back()->with('success', 'Selected participants deleted successfully!');
     }
 
+    /**
+     * Format biodata lengkap peserta dari tiket untuk ditampilkan di QR Scanner.
+     */
+    private function formatTicketBiodata(\App\Models\Ticket $ticket, ?\Illuminate\Support\Collection $customFields = null): array
+    {
+        $participant = $ticket->participant;
+        if (! $participant) {
+            return [
+                'fullname' => 'Peserta',
+                'ticket_code' => $ticket->ticket_code,
+                'category' => $ticket->ticket_category ?? 'Tiket Masuk',
+                'bib_number' => $ticket->bib_number,
+                'event' => 'SeTiket Event',
+                'custom_fields' => [],
+            ];
+        }
+
+        if ($customFields === null) {
+            $customFields = \App\Models\EventFormField::where('event_id', $participant->event_id)
+                ->where('is_core', false)
+                ->orderBy('sort_order')
+                ->get();
+        }
+
+        $genderLabel = match ($participant->gender) {
+            'male' => 'Laki-laki',
+            'female' => 'Perempuan',
+            default => $participant->gender,
+        };
+
+        $dobFormatted = null;
+        if (! empty($participant->dob)) {
+            try {
+                $dobFormatted = \Carbon\Carbon::parse($participant->dob)->format('d/m/Y');
+            } catch (\Throwable $e) {
+                $dobFormatted = $participant->dob;
+            }
+        }
+
+        $customAnswers = [];
+        foreach ($customFields as $field) {
+            $ans = $participant->customAnswer($field);
+            if ($ans !== '' && $ans !== '-') {
+                $customAnswers[] = [
+                    'label' => $field->label,
+                    'value' => $ans,
+                ];
+            }
+        }
+
+        return [
+            'fullname' => $participant->displayName(),
+            'ticket_code' => $ticket->ticket_code,
+            'event' => $participant->event->title ?? 'SeTiket Event',
+            'category' => $participant->category ?? ($ticket->ticket_category ?? 'Tiket Masuk'),
+            'bib_number' => $participant->bib_number ?: $ticket->bib_number,
+            'jersey_size' => $participant->jersey_size,
+            'phone' => $participant->phone,
+            'email' => $participant->user->email ?? null,
+            'nik' => $participant->nik,
+            'gender' => $genderLabel,
+            'dob' => $dobFormatted,
+            'city' => $participant->city,
+            'address' => $participant->address,
+            'emergency_contact' => $participant->emergency_contact,
+            'medical_history' => $participant->medical_history,
+            'custom_fields' => $customAnswers,
+            'checked_in_at' => $ticket->updated_at ? $ticket->updated_at->format('d/m/Y H:i') : now()->format('d/m/Y H:i'),
+        ];
+    }
+
     public function scanner()
     {
         $user = auth()->user();
-        $query = \App\Models\Ticket::with(['participant.event'])
+        $query = \App\Models\Ticket::with(['participant.event', 'participant.user'])
             ->where('status', 'checked-in')
             ->latest('updated_at');
 
@@ -399,9 +470,23 @@ class AdminController extends Controller
             });
         }
 
-        $recentCheckins = $query->take(5)->get();
+        $recentCheckins = $query->take(25)->get();
 
-        return view('admin.scanner', compact('recentCheckins'));
+        $eventIds = $recentCheckins->pluck('participant.event_id')->filter()->unique();
+        $customFieldsByEvent = \App\Models\EventFormField::whereIn('event_id', $eventIds)
+            ->where('is_core', false)
+            ->orderBy('sort_order')
+            ->get()
+            ->groupBy('event_id');
+
+        $recentBiodata = [];
+        foreach ($recentCheckins as $recent) {
+            $evId = $recent->participant?->event_id;
+            $fields = $evId ? ($customFieldsByEvent->get($evId) ?? collect()) : collect();
+            $recentBiodata[$recent->id] = $this->formatTicketBiodata($recent, $fields);
+        }
+
+        return view('admin.scanner', compact('recentCheckins', 'recentBiodata'));
     }
 
     public function scanTicket(Request $request)
@@ -418,7 +503,7 @@ class AdminController extends Controller
         }
 
         // Cek berdasarkan qr_code, ticket_code langsung, atau uppercase
-        $ticket = \App\Models\Ticket::with(["participant.event"])
+        $ticket = \App\Models\Ticket::with(["participant.event", "participant.user"])
             ->where("qr_code", $code)
             ->orWhere("ticket_code", $code)
             ->orWhere("ticket_code", strtoupper($code))
@@ -429,7 +514,7 @@ class AdminController extends Controller
         }
 
         $user = auth()->user();
-        if ($user->role === "admin" && $ticket->participant->event_id !== $user->event_id) {
+        if ($user->role === "admin" && $ticket->participant && $ticket->participant->event_id !== $user->event_id) {
             return response()->json(["success" => false, "message" => "Tiket ini terdaftar pada event lain dan di luar wewenang Anda!"]);
         }
 
@@ -438,8 +523,10 @@ class AdminController extends Controller
             return response()->json([
                 "success" => false,
                 "message" => "Tiket sudah pernah check-in (" . $updatedAt . ")! Tidak dapat digunakan ulang.",
-                "participant" => $ticket->participant->displayName(),
+                "ticket_id" => $ticket->id,
+                "participant" => $ticket->participant ? $ticket->participant->displayName() : "Peserta",
                 "ticket_code" => $ticket->ticket_code,
+                "biodata" => $this->formatTicketBiodata($ticket),
             ]);
         }
 
@@ -451,6 +538,7 @@ class AdminController extends Controller
         }
 
         $ticket->update(["status" => "checked-in"]);
+        $ticket->refresh();
 
         $categoryName = $ticket->participant->category ?? ($ticket->ticket_category ?? "Tiket Masuk");
         $bib = (!empty($ticket->participant->bib_number)) ? " | BIB: " . $ticket->participant->bib_number : ((!empty($ticket->bib_number)) ? " | BIB: " . $ticket->bib_number : "");
@@ -459,12 +547,64 @@ class AdminController extends Controller
         return response()->json([
             "success" => true,
             "message" => "Check-in berhasil! Selamat datang.",
-            "participant" => $ticket->participant->displayName(),
+            "ticket_id" => $ticket->id,
+            "participant" => $ticket->participant ? $ticket->participant->displayName() : "Peserta",
             "ticket_code" => $ticket->ticket_code,
             "category" => $categoryName . $bib,
             "event" => $eventTitle,
             "checked_in_at" => now()->format('H:i'),
+            "biodata" => $this->formatTicketBiodata($ticket),
         ]);
+    }
+
+    /**
+     * Batalkan / hapus status scan check-in satu tiket agar kembali valid.
+     */
+    public function deleteScan(Request $request, $id)
+    {
+        $ticket = \App\Models\Ticket::with('participant')->findOrFail($id);
+        $user = auth()->user();
+
+        if ($user->role === 'admin' && $ticket->participant && $ticket->participant->event_id !== $user->event_id) {
+            abort(403, 'Tiket ini milik event lain.');
+        }
+
+        $ticket->update(['status' => 'valid']);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Data scan tiket ' . $ticket->ticket_code . ' berhasil dihapus. Tiket kembali berstatus Valid.',
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Data scan tiket ' . $ticket->ticket_code . ' berhasil dihapus.');
+    }
+
+    /**
+     * Hapus semua riwayat scan check-in (kembalikan ke status valid).
+     */
+    public function clearScans(Request $request)
+    {
+        $user = auth()->user();
+        $query = \App\Models\Ticket::where('status', 'checked-in');
+
+        if ($user->role === 'admin' && $user->event_id) {
+            $query->whereHas('participant', function ($q) use ($user) {
+                $q->where('event_id', $user->event_id);
+            });
+        }
+
+        $count = $query->update(['status' => 'valid']);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $count . ' riwayat scan berhasil dihapus. Semua tiket kembali berstatus Valid.',
+            ]);
+        }
+
+        return redirect()->back()->with('success', $count . ' riwayat scan berhasil dihapus.');
     }
 
     public function exportCSV(Request $request)

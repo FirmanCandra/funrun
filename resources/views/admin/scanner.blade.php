@@ -150,52 +150,86 @@
 
     <!-- Recent Check-ins Card -->
     <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 sm:p-8">
-        <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-            <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div>
+                <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Riwayat Check-in Terbaru
+                </h3>
+                <p class="text-xs text-slate-400 font-medium mt-0.5">Auto-update langsung di halaman ini</p>
+            </div>
+            <button type="button" id="btn-clear-scans" onclick="clearAllScans()"
+                class="{{ ($recentCheckins ?? collect())->isEmpty() ? 'hidden' : 'inline-flex' }} items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-100 border border-red-200/70 transition-colors self-start sm:self-auto">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
-                Riwayat Check-in Terbaru
-            </h3>
-            <span class="text-xs text-slate-400 font-medium">Auto-update langsung di halaman ini</span>
+                Hapus Semua Scan
+            </button>
         </div>
 
         <div class="mt-4 overflow-x-auto">
-            <table class="w-full text-left text-sm border-collapse">
+            <table class="w-full text-left text-sm border-collapse min-w-[44rem]">
                 <thead>
                     <tr class="border-b border-slate-100 text-xs uppercase tracking-wider text-slate-400 font-semibold bg-slate-50/50">
                         <th class="py-3 px-4 rounded-l-lg">Peserta</th>
                         <th class="py-3 px-4">Kode Tiket</th>
-                        <th class="py-3 px-4">Kategori / BIB</th>
+                        <th class="py-3 px-4">Kategori / Jersey</th>
                         <th class="py-3 px-4">Event</th>
-                        <th class="py-3 px-4 text-right rounded-r-lg">Waktu</th>
+                        <th class="py-3 px-4">Waktu</th>
+                        <th class="py-3 px-4 text-right rounded-r-lg">Aksi</th>
                     </tr>
                 </thead>
                 <tbody id="recent-checkins-body" class="divide-y divide-slate-100 font-medium text-slate-700">
                     @forelse($recentCheckins ?? [] as $recent)
-                    <tr class="hover:bg-slate-50/80 transition-colors">
-                        <td class="py-3 px-4 font-semibold text-slate-900">
-                            {{ $recent->participant ? $recent->participant->displayName() : 'Peserta' }}
+                    <tr id="checkin-row-{{ $recent->id }}" class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-3 px-4">
+                            <div class="font-semibold text-slate-900">
+                                {{ $recent->participant ? $recent->participant->displayName() : 'Peserta' }}
+                            </div>
+                            @if($recent->participant && ($recent->participant->phone || $recent->participant->city))
+                                <div class="text-[11px] text-slate-400 mt-0.5">
+                                    {{ $recent->participant->phone ?: '' }}{{ ($recent->participant->phone && $recent->participant->city) ? ' · ' : '' }}{{ $recent->participant->city ?: '' }}
+                                </div>
+                            @endif
                         </td>
                         <td class="py-3 px-4 font-mono text-xs text-blue-600">
                             {{ $recent->ticket_code }}
                         </td>
                         <td class="py-3 px-4 text-xs text-slate-600">
-                            {{ $recent->ticket_category ?? 'Tiket Masuk' }}
-                            @if($recent->bib_number)
-                                <span class="ml-1 inline-block px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-800">BIB: {{ $recent->bib_number }}</span>
-                            @endif
+                            <div>{{ $recent->participant->category ?? ($recent->ticket_category ?? 'Tiket Masuk') }}</div>
+                            <div class="flex flex-wrap gap-1 mt-1">
+                                @if($recent->participant && $recent->participant->jersey_size)
+                                    <span class="inline-block px-1.5 py-0.5 rounded bg-blue-50 text-[10px] font-bold text-blue-700">Jersey: {{ $recent->participant->jersey_size }}</span>
+                                @endif
+                                @if($recent->bib_number)
+                                    <span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-800">BIB: {{ $recent->bib_number }}</span>
+                                @endif
+                            </div>
                         </td>
-                        <td class="py-3 px-4 text-xs text-slate-500 max-w-[180px] truncate">
+                        <td class="py-3 px-4 text-xs text-slate-500 max-w-[160px] truncate">
                             {{ $recent->participant && $recent->participant->event ? $recent->participant->event->title : '-' }}
                         </td>
-                        <td class="py-3 px-4 text-right text-xs text-slate-400">
+                        <td class="py-3 px-4 text-xs text-slate-400">
                             {{ $recent->updated_at ? $recent->updated_at->format('H:i') : '-' }}
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button" onclick="showBiodataById({{ $recent->id }})"
+                                    class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors">
+                                    Biodata
+                                </button>
+                                <button type="button" onclick="deleteScan({{ $recent->id }}, '{{ addslashes($recent->ticket_code) }}')"
+                                    class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-100 transition-colors">
+                                    Hapus
+                                </button>
+                            </div>
                         </td>
                     </tr>
                     @empty
                     <tr id="empty-checkins-row">
-                        <td colspan="5" class="py-8 text-center text-slate-400 text-xs">
+                        <td colspan="6" class="py-8 text-center text-slate-400 text-xs">
                             Belum ada riwayat check-in pada sesi ini.
                         </td>
                     </tr>
@@ -289,18 +323,261 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    const biodataStore = @json($recentBiodata ?? []);
+    const btnClearScans = document.getElementById('btn-clear-scans');
+
+    function escapeHtml(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function buildBiodataHtml(b) {
+        if (!b) return '';
+
+        const infoItems = [
+            { label: 'No. WhatsApp', value: b.phone },
+            { label: 'Email', value: b.email },
+            { label: 'NIK', value: b.nik },
+            { label: 'Jenis Kelamin', value: b.gender },
+            { label: 'Tanggal Lahir', value: b.dob },
+            { label: 'Asal Kota', value: b.city },
+            { label: 'Kontak Darurat', value: b.emergency_contact },
+        ].filter(item => item.value !== null && item.value !== undefined && String(item.value).trim() !== '');
+
+        let gridHtml = '';
+        if (infoItems.length > 0) {
+            gridHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left mt-3 pt-3 border-t border-slate-100">`;
+            infoItems.forEach(item => {
+                gridHtml += `
+                    <div class="bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">
+                        <div class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">${escapeHtml(item.label)}</div>
+                        <div class="text-xs font-semibold text-slate-800 mt-0.5 break-words">${escapeHtml(item.value)}</div>
+                    </div>
+                `;
+            });
+            gridHtml += `</div>`;
+        }
+
+        let extraHtml = '';
+        if (b.address) {
+            extraHtml += `
+                <div class="text-left bg-slate-50 rounded-lg px-3 py-2 border border-slate-100 mt-2.5">
+                    <div class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Alamat Lengkap</div>
+                    <div class="text-xs font-medium text-slate-700 mt-0.5 break-words">${escapeHtml(b.address)}</div>
+                </div>
+            `;
+        }
+
+        if (b.medical_history) {
+            extraHtml += `
+                <div class="text-left bg-amber-50 rounded-lg px-3 py-2 border border-amber-200 mt-2.5">
+                    <div class="text-[10px] uppercase tracking-wider font-bold text-amber-700">Riwayat Penyakit</div>
+                    <div class="text-xs font-semibold text-amber-900 mt-0.5 break-words">${escapeHtml(b.medical_history)}</div>
+                </div>
+            `;
+        }
+
+        if (Array.isArray(b.custom_fields) && b.custom_fields.length > 0) {
+            extraHtml += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left mt-2.5">`;
+            b.custom_fields.forEach(cf => {
+                extraHtml += `
+                    <div class="bg-blue-50/50 rounded-lg px-3 py-2 border border-blue-100">
+                        <div class="text-[10px] uppercase tracking-wider font-semibold text-blue-600">${escapeHtml(cf.label)}</div>
+                        <div class="text-xs font-semibold text-slate-800 mt-0.5 break-words">${escapeHtml(cf.value)}</div>
+                    </div>
+                `;
+            });
+            extraHtml += `</div>`;
+        }
+
+        const badges = [];
+        if (b.category) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-bold">${escapeHtml(b.category)}</span>`);
+        if (b.jersey_size) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold">Jersey: ${escapeHtml(b.jersey_size)}</span>`);
+        if (b.bib_number) badges.push(`<span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">BIB: ${escapeHtml(b.bib_number)}</span>`);
+
+        return `
+            <div class="mt-2">
+                <div class="text-xl font-extrabold text-slate-900">${escapeHtml(b.fullname || 'Peserta')}</div>
+                <div class="mt-1.5 inline-block px-3 py-1 bg-blue-50 text-blue-700 font-mono text-xs font-bold rounded-lg border border-blue-200">${escapeHtml(b.ticket_code || '-')}</div>
+                <div class="text-xs text-slate-500 font-medium mt-1">${escapeHtml(b.event || '')}</div>
+                ${badges.length ? `<div class="flex flex-wrap items-center justify-center gap-1.5 mt-3">${badges.join('')}</div>` : ''}
+                ${gridHtml}
+                ${extraHtml}
+            </div>
+        `;
+    }
+
+    window.showBiodataById = function(ticketId) {
+        const b = biodataStore[ticketId];
+        if (!b) {
+            Swal.fire({ icon: 'info', title: 'Biodata', text: 'Data biodata tidak tersedia.', confirmButtonColor: '#0f172a' });
+            return;
+        }
+        Swal.fire({
+            title: 'Biodata Peserta',
+            html: buildBiodataHtml(b),
+            width: 560,
+            showConfirmButton: true,
+            confirmButtonText: 'Tutup',
+            confirmButtonColor: '#0f172a',
+        });
+    };
+
+    window.deleteScan = async function(ticketId, ticketCode) {
+        const result = await Swal.fire({
+            icon: 'warning',
+            title: 'Hapus Data Scan?',
+            text: `Tiket ${ticketCode} akan dikembalikan ke status Valid dan dapat di-scan ulang.`,
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Hapus Scan',
+            cancelButtonText: 'Batal',
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#64748b',
+        });
+
+        if (!result.isConfirmed) return;
+
+        try {
+            const res = await fetch(`{{ url('admin/scan') }}/${ticketId}`, {
+                method: 'DELETE',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                },
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.message || 'Gagal menghapus scan.');
+            }
+
+            delete biodataStore[ticketId];
+            const row = document.getElementById(`checkin-row-${ticketId}`);
+            if (row) row.remove();
+
+            if (recentBody.querySelectorAll('tr').length === 0) {
+                recentBody.innerHTML = `
+                    <tr id="empty-checkins-row">
+                        <td colspan="6" class="py-8 text-center text-slate-400 text-xs">
+                            Belum ada riwayat check-in pada sesi ini.
+                        </td>
+                    </tr>
+                `;
+                if (btnClearScans) {
+                    btnClearScans.classList.add('hidden');
+                    btnClearScans.classList.remove('inline-flex');
+                }
+            }
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Scan Dihapus',
+                text: data.message,
+                timer: 1800,
+                showConfirmButton: false,
+            });
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Gagal', text: err.message, confirmButtonColor: '#0f172a' });
+        }
+    };
+
+    window.clearAllScans = async function() {
+        const result = await Swal.fire({
+            icon: 'warning',
+            title: 'Hapus Semua Riwayat Scan?',
+            text: 'Semua tiket yang sudah check-in akan dikembalikan ke status Valid dan bisa di-scan ulang.',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Hapus Semua',
+            cancelButtonText: 'Batal',
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#64748b',
+        });
+
+        if (!result.isConfirmed) return;
+
+        try {
+            const res = await fetch(`{{ route('admin.scan.clear') }}`, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                },
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.message || 'Gagal menghapus semua scan.');
+            }
+
+            Object.keys(biodataStore).forEach(k => delete biodataStore[k]);
+            recentBody.innerHTML = `
+                <tr id="empty-checkins-row">
+                    <td colspan="6" class="py-8 text-center text-slate-400 text-xs">
+                        Belum ada riwayat check-in pada sesi ini.
+                    </td>
+                </tr>
+            `;
+            if (btnClearScans) {
+                btnClearScans.classList.add('hidden');
+                btnClearScans.classList.remove('inline-flex');
+            }
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Riwayat Dibersihkan',
+                text: data.message,
+                timer: 2000,
+                showConfirmButton: false,
+            });
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Gagal', text: err.message, confirmButtonColor: '#0f172a' });
+        }
+    };
+
     function addRecentCheckinRow(data) {
         const emptyRow = document.getElementById('empty-checkins-row');
         if (emptyRow) emptyRow.remove();
 
+        if (data.ticket_id && data.biodata) {
+            biodataStore[data.ticket_id] = data.biodata;
+        }
+        if (btnClearScans) {
+            btnClearScans.classList.remove('hidden');
+            btnClearScans.classList.add('inline-flex');
+        }
+
+        const existingRow = data.ticket_id ? document.getElementById(`checkin-row-${data.ticket_id}`) : null;
+        if (existingRow) existingRow.remove();
+
+        const b = data.biodata || {};
+        const subInfo = [b.phone, b.city].filter(Boolean).join(' · ');
+        const jerseyBadge = b.jersey_size ? `<span class="inline-block px-1.5 py-0.5 rounded bg-blue-50 text-[10px] font-bold text-blue-700">Jersey: ${escapeHtml(b.jersey_size)}</span>` : '';
+        const bibBadge = b.bib_number ? `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-800">BIB: ${escapeHtml(b.bib_number)}</span>` : '';
+
         const tr = document.createElement('tr');
+        if (data.ticket_id) tr.id = `checkin-row-${data.ticket_id}`;
         tr.className = 'hover:bg-blue-50/50 transition-colors bg-emerald-50/40 animate-pulse';
         tr.innerHTML = `
-            <td class="py-3 px-4 font-semibold text-slate-900">${data.participant || 'Peserta'}</td>
-            <td class="py-3 px-4 font-mono text-xs text-blue-600">${data.ticket_code || '-'}</td>
-            <td class="py-3 px-4 text-xs text-slate-600">${data.category || 'Tiket Masuk'}</td>
-            <td class="py-3 px-4 text-xs text-slate-500 max-w-[180px] truncate">${data.event || '-'}</td>
-            <td class="py-3 px-4 text-right text-xs text-emerald-700 font-semibold">${data.checked_in_at || 'Baru Saja'}</td>
+            <td class="py-3 px-4">
+                <div class="font-semibold text-slate-900">${escapeHtml(data.participant || 'Peserta')}</div>
+                ${subInfo ? `<div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(subInfo)}</div>` : ''}
+            </td>
+            <td class="py-3 px-4 font-mono text-xs text-blue-600">${escapeHtml(data.ticket_code || '-')}</td>
+            <td class="py-3 px-4 text-xs text-slate-600">
+                <div>${escapeHtml(b.category || data.category || 'Tiket Masuk')}</div>
+                ${(jerseyBadge || bibBadge) ? `<div class="flex flex-wrap gap-1 mt-1">${jerseyBadge}${bibBadge}</div>` : ''}
+            </td>
+            <td class="py-3 px-4 text-xs text-slate-500 max-w-[160px] truncate">${escapeHtml(data.event || '-')}</td>
+            <td class="py-3 px-4 text-xs text-emerald-700 font-semibold">${escapeHtml(data.checked_in_at || 'Baru Saja')}</td>
+            <td class="py-3 px-4 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1.5">
+                    ${data.ticket_id ? `<button type="button" onclick="showBiodataById(${data.ticket_id})" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors">Biodata</button>` : ''}
+                    ${data.ticket_id ? `<button type="button" onclick="deleteScan(${data.ticket_id}, '${escapeHtml(data.ticket_code || '')}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-100 transition-colors">Hapus</button>` : ''}
+                </div>
+            </td>
         `;
 
         recentBody.insertBefore(tr, recentBody.firstChild);
@@ -338,17 +615,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 Swal.fire({
                     icon: 'success',
                     title: 'Check-in Berhasil!',
-                    html: `
-                        <div class="space-y-2 mt-2">
-                            <div class="text-xl font-extrabold text-slate-900">${data.participant}</div>
-                            <div class="inline-block px-3 py-1 bg-blue-50 text-blue-700 font-mono text-xs font-bold rounded-lg border border-blue-200">${data.ticket_code}</div>
-                            <div class="text-sm font-medium text-slate-600">${data.category}</div>
-                            <div class="text-xs text-slate-400">${data.event}</div>
-                        </div>
-                    `,
-                    showConfirmButton: false,
-                    timer: 2300,
-                    timerProgressBar: true,
+                    html: buildBiodataHtml(data.biodata || {
+                        fullname: data.participant,
+                        ticket_code: data.ticket_code,
+                        category: data.category,
+                        event: data.event,
+                    }),
+                    width: 560,
+                    showConfirmButton: true,
+                    confirmButtonText: 'Tutup & Lanjut Scan',
+                    confirmButtonColor: '#0f172a',
                     backdrop: `rgba(15, 23, 42, 0.5)`
                 });
             } else {
@@ -358,10 +634,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     title: 'Verifikasi Gagal!',
                     html: `
                         <div class="space-y-2 mt-2">
-                            <div class="text-sm text-rose-700 font-medium">${data.message}</div>
-                            ${data.participant ? `<div class="text-xs text-slate-500 font-medium">Atas Nama: <strong class="text-slate-700">${data.participant}</strong></div>` : ''}
+                            <div class="text-sm text-rose-700 font-medium">${escapeHtml(data.message)}</div>
+                            ${data.biodata ? `<div class="mt-3 pt-3 border-t border-slate-100">${buildBiodataHtml(data.biodata)}</div>` : (data.participant ? `<div class="text-xs text-slate-500 font-medium">Atas Nama: <strong class="text-slate-700">${escapeHtml(data.participant)}</strong></div>` : '')}
                         </div>
                     `,
+                    width: data.biodata ? 560 : 440,
                     showConfirmButton: true,
                     confirmButtonText: 'Tutup',
                     confirmButtonColor: '#0f172a'
