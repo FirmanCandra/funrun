@@ -274,7 +274,7 @@ class AdminController extends Controller
             'fullname' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:20',
             'category' => 'nullable|in:' . implode(',', $validCategories),
-            'jersey_size' => 'nullable|in:S,M,L,XL,XXL',
+            'jersey_size' => 'nullable|in:' . implode(',', array_keys(\App\Models\EventFormField::SELECT_OPTIONS['jersey_size'])),
         ];
 
         if ($participant->user) {
