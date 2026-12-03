@@ -250,9 +250,16 @@
 </div>
 
 {{-- Lightbox bukti --}}
-<div id="lightbox" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4"
+<div id="lightbox" class="fixed inset-0 bg-black/85 z-50 hidden items-center justify-center p-4 sm:p-6"
     onclick="closeLightbox()">
-    <img id="lightbox-img" src="" alt="Bukti pembayaran" class="max-h-[90vh] max-w-full rounded-lg">
+    <button type="button" onclick="closeLightbox()" aria-label="Tutup pratinjau bukti"
+        class="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-full p-2 transition-colors">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+    </button>
+    <img id="lightbox-img" src="" alt="Bukti pembayaran" onclick="event.stopPropagation()"
+        class="w-auto h-auto max-h-[90vh] max-w-[92vw] object-contain rounded-lg shadow-2xl">
 </div>
 
 <script>
@@ -292,6 +299,12 @@
         box.classList.add('hidden');
         box.classList.remove('flex');
     }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeLightbox();
+        }
+    });
 
     // Pilih massal
     const selectAll = document.getElementById('select-all');

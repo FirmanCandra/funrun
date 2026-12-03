@@ -48,18 +48,25 @@
 
 {{-- Field bawaan yang bisa diatur --}}
 <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden mb-6">
-    <div class="p-6 border-b border-slate-100">
-        <h3 class="font-bold text-slate-800">Data bawaan</h3>
-        <p class="text-xs text-slate-500 mt-1">
-            Matikan yang tidak dibutuhkan event ini, atau ubah dari wajib jadi opsional.
-            Tipe isiannya tidak bisa diubah karena kolomnya sudah tetap di database.
-        </p>
+    <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h3 class="font-bold text-slate-800">Data bawaan</h3>
+            <p class="text-xs text-slate-500 mt-1">
+                Matikan yang tidak dibutuhkan event ini, atau ubah dari wajib jadi opsional.
+                Centang <strong>Aktif</strong>/<strong>Wajib</strong> otomatis tersimpan langsung, atau klik <strong>Simpan Semua</strong> jika mengubah teks/urutan.
+            </p>
+        </div>
+        <button type="button" onclick="submitBulkFormFields()"
+            class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap shrink-0 shadow-xs">
+            Simpan Semua Perubahan
+        </button>
     </div>
 
     <div class="divide-y divide-slate-100">
         @foreach($coreFields as $field)
             <form method="POST" action="{{ route('admin.form-fields.update', $field->id) }}"
-                class="p-6 flex flex-col lg:flex-row lg:items-end gap-4">
+                data-field-row data-field-id="{{ $field->id }}" data-is-core="1"
+                class="p-6 flex flex-col lg:flex-row lg:items-end gap-4 transition-colors {{ $field->enabled ? '' : 'bg-slate-50/70 opacity-65' }}">
                 @csrf
                 @method('PUT')
 
@@ -67,33 +74,36 @@
                     <div>
                         <label class="block text-xs font-medium text-slate-500 mb-1">Label</label>
                         <input type="text" name="label" value="{{ $field->label }}" required
-                            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <p class="text-[11px] text-slate-400 mt-1">
-                            <span class="font-mono">{{ $field->key }}</span> · {{ $field->type }}
+                            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                        <p class="text-[11px] text-slate-400 mt-1 flex items-center gap-2">
+                            <span><span class="font-mono">{{ $field->key }}</span> · {{ $field->type }}</span>
+                            <span data-status-badge class="hidden text-[11px] font-semibold px-2 py-0.5 rounded"></span>
                         </p>
                     </div>
 
                     <div>
                         <label class="block text-xs font-medium text-slate-500 mb-1">Keterangan bantu (opsional)</label>
                         <input type="text" name="help_text" value="{{ $field->help_text }}"
-                            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                     </div>
 
                     <div>
                         <label class="block text-xs font-medium text-slate-500 mb-1">Urutan</label>
                         <input type="number" name="sort_order" value="{{ $field->sort_order }}" min="0"
-                            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                     </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-4 sm:gap-5 whitespace-nowrap">
                     <label class="flex items-center gap-2 cursor-pointer">
                         <input type="checkbox" name="enabled" value="1" {{ $field->enabled ? 'checked' : '' }}
+                            onchange="autoSaveFieldCheckbox(this)"
                             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         <span class="text-sm text-slate-600">Aktif</span>
                     </label>
                     <label class="flex items-center gap-2 cursor-pointer">
                         <input type="checkbox" name="required" value="1" {{ $field->required ? 'checked' : '' }}
+                            onchange="autoSaveFieldCheckbox(this)"
                             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         <span class="text-sm text-slate-600">Wajib</span>
                     </label>
@@ -109,11 +119,19 @@
 
 {{-- Field tambahan --}}
 <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden mb-6">
-    <div class="p-6 border-b border-slate-100">
-        <h3 class="font-bold text-slate-800">Pertanyaan tambahan</h3>
-        <p class="text-xs text-slate-500 mt-1">
-            Pertanyaan khusus event ini. Jawabannya tersimpan pada data peserta dan ikut terbawa saat export CSV.
-        </p>
+    <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h3 class="font-bold text-slate-800">Pertanyaan tambahan</h3>
+            <p class="text-xs text-slate-500 mt-1">
+                Pertanyaan khusus event ini. Jawabannya tersimpan pada data peserta dan ikut terbawa saat export CSV.
+            </p>
+        </div>
+        @if($customFields->isNotEmpty())
+            <button type="button" onclick="submitBulkFormFields()"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap shrink-0 shadow-xs">
+                Simpan Semua Perubahan
+            </button>
+        @endif
     </div>
 
     @if($customFields->isEmpty())
@@ -123,8 +141,10 @@
     @else
         <div class="divide-y divide-slate-100">
             @foreach($customFields as $field)
-                <div class="p-6 flex flex-col lg:flex-row lg:items-end gap-4">
+                <div class="p-6 flex flex-col lg:flex-row lg:items-end gap-4 transition-colors {{ $field->enabled ? '' : 'bg-slate-50/70 opacity-65' }}"
+                     data-field-wrapper>
                     <form method="POST" action="{{ route('admin.form-fields.update', $field->id) }}"
+                        data-field-row data-field-id="{{ $field->id }}" data-is-core="0"
                         class="flex-1 flex flex-col lg:flex-row lg:items-end gap-4">
                         @csrf
                         @method('PUT')
@@ -133,14 +153,17 @@
                             <div>
                                 <label class="block text-xs font-medium text-slate-500 mb-1">Pertanyaan</label>
                                 <input type="text" name="label" value="{{ $field->label }}" required
-                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <p class="text-[11px] text-slate-400 mt-1 font-mono">{{ $field->key }}</p>
+                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                                <p class="text-[11px] text-slate-400 mt-1 flex items-center gap-2">
+                                    <span class="font-mono">{{ $field->key }}</span>
+                                    <span data-status-badge class="hidden text-[11px] font-semibold px-2 py-0.5 rounded"></span>
+                                </p>
                             </div>
 
                             <div>
                                 <label class="block text-xs font-medium text-slate-500 mb-1">Tipe</label>
                                 <select name="type"
-                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                                     @foreach(EventFormField::CUSTOM_TYPES as $value => $label)
                                         <option value="{{ $value }}" {{ $field->type === $value ? 'selected' : '' }}>{{ $label }}</option>
                                     @endforeach
@@ -150,24 +173,26 @@
                             <div>
                                 <label class="block text-xs font-medium text-slate-500 mb-1">Keterangan bantu</label>
                                 <input type="text" name="help_text" value="{{ $field->help_text }}"
-                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                             </div>
 
                             <div>
                                 <label class="block text-xs font-medium text-slate-500 mb-1">Urutan</label>
                                 <input type="number" name="sort_order" value="{{ $field->sort_order }}" min="0"
-                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                             </div>
                         </div>
 
                         <div class="flex flex-wrap items-center gap-4 sm:gap-5 whitespace-nowrap">
                             <label class="flex items-center gap-2 cursor-pointer">
                                 <input type="checkbox" name="enabled" value="1" {{ $field->enabled ? 'checked' : '' }}
+                                    onchange="autoSaveFieldCheckbox(this)"
                                     class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                                 <span class="text-sm text-slate-600">Aktif</span>
                             </label>
                             <label class="flex items-center gap-2 cursor-pointer">
                                 <input type="checkbox" name="required" value="1" {{ $field->required ? 'checked' : '' }}
+                                    onchange="autoSaveFieldCheckbox(this)"
                                     class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                                 <span class="text-sm text-slate-600">Wajib</span>
                             </label>
@@ -246,4 +271,112 @@
         </div>
     </form>
 </div>
+
+<form id="bulk-form-fields-form" method="POST" action="{{ route('admin.form-fields.bulk-update') }}" class="hidden">
+    @csrf
+    @method('PUT')
+    <input type="hidden" name="event_id" value="{{ $event->id }}">
+    <div id="bulk-form-fields-inputs"></div>
+</form>
+
+<script>
+    async function autoSaveFieldCheckbox(checkbox) {
+        const row = checkbox.closest('form[data-field-row]');
+        if (!row) return;
+
+        const fieldId = row.dataset.fieldId;
+        const badge = row.querySelector('[data-status-badge]');
+        const wrapper = row.closest('[data-field-wrapper]') || row;
+
+        const enabledEl = row.querySelector('input[name="enabled"]');
+        const requiredEl = row.querySelector('input[name="required"]');
+        const labelEl = row.querySelector('input[name="label"]');
+        const helpTextEl = row.querySelector('input[name="help_text"]');
+        const sortOrderEl = row.querySelector('input[name="sort_order"]');
+        const typeEl = row.querySelector('select[name="type"]');
+
+        const payload = {
+            label: labelEl ? labelEl.value : '',
+            help_text: helpTextEl ? helpTextEl.value : '',
+            sort_order: sortOrderEl ? sortOrderEl.value : '',
+            enabled: enabledEl && enabledEl.checked ? 1 : 0,
+            required: requiredEl && requiredEl.checked ? 1 : 0,
+        };
+        if (typeEl) {
+            payload.type = typeEl.value;
+        }
+
+        if (badge) {
+            badge.textContent = 'Menyimpan...';
+            badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-600';
+        }
+
+        try {
+            const res = await fetch(row.action, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                },
+                body: JSON.stringify(payload),
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.message || 'Gagal menyimpan');
+            }
+
+            const isEnabled = Boolean(data.field.enabled);
+            wrapper.classList.toggle('bg-slate-50/70', !isEnabled);
+            wrapper.classList.toggle('opacity-65', !isEnabled);
+
+            if (badge) {
+                badge.textContent = isEnabled ? 'Tersimpan (Aktif)' : 'Tersimpan (Nonaktif)';
+                badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded ' +
+                    (isEnabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600');
+                clearTimeout(row._badgeTimer);
+                row._badgeTimer = setTimeout(() => {
+                    badge.className = 'hidden text-[11px] font-semibold px-2 py-0.5 rounded';
+                }, 2500);
+            }
+        } catch (err) {
+            checkbox.checked = !checkbox.checked;
+            if (badge) {
+                badge.textContent = 'Gagal menyimpan!';
+                badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-red-50 text-red-600';
+            }
+        }
+    }
+
+    function submitBulkFormFields() {
+        const container = document.getElementById('bulk-form-fields-inputs');
+        container.innerHTML = '';
+
+        const rows = document.querySelectorAll('form[data-field-row]');
+        rows.forEach((row, index) => {
+            const addInput = (name, value) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = `fields[${index}][${name}]`;
+                input.value = value ?? '';
+                container.appendChild(input);
+            };
+
+            addInput('id', row.dataset.fieldId);
+            addInput('label', row.querySelector('input[name="label"]')?.value || '');
+            addInput('help_text', row.querySelector('input[name="help_text"]')?.value || '');
+            addInput('sort_order', row.querySelector('input[name="sort_order"]')?.value || '0');
+            addInput('enabled', row.querySelector('input[name="enabled"]')?.checked ? '1' : '0');
+            addInput('required', row.querySelector('input[name="required"]')?.checked ? '1' : '0');
+
+            const typeEl = row.querySelector('select[name="type"]');
+            if (typeEl) {
+                addInput('type', typeEl.value);
+            }
+        });
+
+        document.getElementById('bulk-form-fields-form').submit();
+    }
+</script>
 @endsection

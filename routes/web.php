@@ -74,6 +74,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Formulir pendaftaran per event — admin mengatur event yang dia tangani
         Route::get('/form-fields', [AdminController::class, 'formFields'])->name('form-fields');
         Route::post('/form-fields', [AdminController::class, 'storeFormField'])->name('form-fields.store');
+        Route::put('/form-fields/bulk-update', [AdminController::class, 'bulkUpdateFormFields'])->name('form-fields.bulk-update');
         Route::put('/form-fields/{id}', [AdminController::class, 'updateFormField'])->name('form-fields.update');
         Route::delete('/form-fields/{id}', [AdminController::class, 'destroyFormField'])->name('form-fields.destroy');
 

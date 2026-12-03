@@ -1696,8 +1696,68 @@ class AdminController extends Controller
 
         $field->update($data);
 
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Field "' . $field->label . '" berhasil disimpan.',
+                'field' => [
+                    'id' => $field->id,
+                    'enabled' => (bool) $field->enabled,
+                    'required' => (bool) $field->required,
+                ],
+            ]);
+        }
+
         return redirect()->route('admin.form-fields', ['event_id' => $field->event_id])
             ->with('success', 'Field "'.$field->label.'" berhasil diperbarui.');
+    }
+
+    public function bulkUpdateFormFields(Request $request)
+    {
+        $event = $this->resolveFormEvent($request);
+
+        $validated = $request->validate([
+            'fields' => 'required|array',
+            'fields.*.id' => 'required|integer|exists:event_form_fields,id',
+            'fields.*.label' => 'required|string|max:255',
+            'fields.*.help_text' => 'nullable|string|max:255',
+            'fields.*.sort_order' => 'nullable|integer|min:0',
+            'fields.*.type' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Models\EventFormField::CUSTOM_TYPES))],
+            'fields.*.enabled' => 'nullable|boolean',
+            'fields.*.required' => 'nullable|boolean',
+        ]);
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $event) {
+            foreach ($validated['fields'] as $item) {
+                $field = \App\Models\EventFormField::where('id', $item['id'])
+                    ->where('event_id', $event->id)
+                    ->first();
+
+                if (! $field) {
+                    continue;
+                }
+
+                $data = [
+                    'label' => $item['label'],
+                    'help_text' => $item['help_text'] ?? null,
+                    'enabled' => ! empty($item['enabled']),
+                    'required' => ! empty($item['required']),
+                ];
+
+                if (isset($item['sort_order']) && $item['sort_order'] !== '') {
+                    $data['sort_order'] = (int) $item['sort_order'];
+                }
+
+                if (! $field->is_core && ! empty($item['type'])) {
+                    $data['type'] = $item['type'];
+                }
+
+                $field->update($data);
+            }
+        });
+
+        return redirect()->route('admin.form-fields', ['event_id' => $event->id])
+            ->with('success', 'Semua perubahan konfigurasi formulir berhasil disimpan!');
     }
 
     public function destroyFormField($id)
