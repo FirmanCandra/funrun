@@ -230,53 +230,93 @@
         </div>
 
         {{-- Participant Data --}}
+        @php
+            $participant = $ticket->participant;
+            $activeFields = $participant && $participant->event_id
+                ? \App\Models\EventFormField::activeFor($participant->event_id)
+                : collect();
+            $activeKeys = $activeFields->pluck('key')->all();
+            $isFieldActive = fn(string $key): bool => empty($activeKeys) || in_array($key, $activeKeys, true);
+
+            $genderLabel = match ($participant->gender ?? null) {
+                'male' => 'Laki-laki',
+                'female' => 'Perempuan',
+                default => null,
+            };
+
+            $customFields = $activeFields->where('is_core', false);
+        @endphp
         <div class="data-section">
             <div class="section-title">Data Peserta</div>
             <table class="data-grid">
                 <tr>
                     <td class="data-label">Nama Lengkap</td>
-                    <td class="data-value">{{ $ticket->participant->displayName() }}</td>
+                    <td class="data-value">{{ $participant ? $participant->displayName() : '-' }}</td>
                 </tr>
-                <tr>
-                    <td class="data-label">NIK</td>
-                    <td class="data-value">{{ $ticket->participant->nik ?? '-' }}</td>
-                </tr>
-                <tr>
-                    <td class="data-label">No. WhatsApp</td>
-                    <td class="data-value">{{ $ticket->participant->phone }}</td>
-                </tr>
-                <tr>
-                    <td class="data-label">Asal Kota/Kabupaten</td>
-                    <td class="data-value">{{ $ticket->participant->city ?? '-' }}</td>
-                </tr>
-                <tr>
-                    <td class="data-label">Tanggal Lahir</td>
-                    <td class="data-value">
-                        {{ $ticket->participant->dob ? \Carbon\Carbon::parse($ticket->participant->dob)->format('d F Y') : '-' }}
-                    </td>
-                </tr>
-                <tr>
-                    <td class="data-label">Jenis Kelamin</td>
-                    <td class="data-value">{{ $ticket->participant->gender === 'male' ? 'Laki-laki' : 'Perempuan' }}
-                    </td>
-                </tr>
+                @if($participant && $isFieldActive('nik') && !empty($participant->nik))
+                    <tr>
+                        <td class="data-label">NIK</td>
+                        <td class="data-value">{{ $participant->nik }}</td>
+                    </tr>
+                @endif
+                @if($participant && $isFieldActive('phone') && !empty($participant->phone))
+                    <tr>
+                        <td class="data-label">No. WhatsApp</td>
+                        <td class="data-value">{{ $participant->phone }}</td>
+                    </tr>
+                @endif
+                @if($participant && $isFieldActive('city') && !empty($participant->city))
+                    <tr>
+                        <td class="data-label">Asal Kota/Kabupaten</td>
+                        <td class="data-value">{{ $participant->city }}</td>
+                    </tr>
+                @endif
+                @if($participant && $isFieldActive('dob') && !empty($participant->dob))
+                    <tr>
+                        <td class="data-label">Tanggal Lahir</td>
+                        <td class="data-value">
+                            {{ \Carbon\Carbon::parse($participant->dob)->format('d F Y') }}
+                        </td>
+                    </tr>
+                @endif
+                @if($participant && $isFieldActive('gender') && $genderLabel !== null)
+                    <tr>
+                        <td class="data-label">Jenis Kelamin</td>
+                        <td class="data-value">{{ $genderLabel }}</td>
+                    </tr>
+                @endif
                 <tr>
                     <td class="data-label">Kategori</td>
-                    <td class="data-value"><span class="category-badge">{{ $ticket->participant->category }}</span></td>
+                    <td class="data-value"><span class="category-badge">{{ $participant->category ?? ($ticket->ticket_category ?? '-') }}</span></td>
                 </tr>
-                <tr>
-                    <td class="data-label">Ukuran Jersey</td>
-                    <td class="data-value">{{ $ticket->participant->jersey_size }}</td>
-                </tr>
-                <tr>
-                    <td class="data-label">Kontak Darurat</td>
-                    <td class="data-value">{{ $ticket->participant->emergency_contact ?? '-' }}</td>
-                </tr>
-                @if($ticket->participant->medical_history)
+                @if($participant && $isFieldActive('jersey_size') && !empty($participant->jersey_size))
+                    <tr>
+                        <td class="data-label">Ukuran Jersey</td>
+                        <td class="data-value">{{ $participant->jersey_size }}</td>
+                    </tr>
+                @endif
+                @if($participant && $isFieldActive('emergency_contact') && !empty($participant->emergency_contact))
+                    <tr>
+                        <td class="data-label">Kontak Darurat</td>
+                        <td class="data-value">{{ $participant->emergency_contact }}</td>
+                    </tr>
+                @endif
+                @if($participant && $isFieldActive('medical_history') && !empty($participant->medical_history))
                     <tr>
                         <td class="data-label">Riwayat Penyakit</td>
-                        <td class="data-value" style="color: #dc2626;">{{ $ticket->participant->medical_history }}</td>
+                        <td class="data-value" style="color: #dc2626;">{{ $participant->medical_history }}</td>
                     </tr>
+                @endif
+                @if($participant)
+                    @foreach($customFields as $cf)
+                        @php $ans = $participant->customAnswer($cf); @endphp
+                        @if($ans !== '' && $ans !== '-')
+                            <tr>
+                                <td class="data-label">{{ $cf->label }}</td>
+                                <td class="data-value">{{ $ans }}</td>
+                            </tr>
+                        @endif
+                    @endforeach
                 @endif
             </table>
         </div>
