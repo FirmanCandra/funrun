@@ -427,6 +427,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     event_id: {{ $event['id'] }},
                     code: code,
                     subtotal: currentSubtotal,
+                    ticket_count: cards().length,
                 }),
             });
 

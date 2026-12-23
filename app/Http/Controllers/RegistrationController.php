@@ -202,13 +202,14 @@ class RegistrationController extends Controller
         }
 
         $voucherCodeInput = strtoupper(trim((string) ($validated['voucher_code'] ?? '')));
+        $ticketCount = count($validated['participants']);
         $previewDiscount = 0;
         if ($voucherCodeInput !== '') {
             $voucherPreview = Voucher::where('code', $voucherCodeInput)->first();
             if (! $voucherPreview) {
                 throw ValidationException::withMessages(['voucher_code' => 'Kode voucher tidak ditemukan.']);
             }
-            $eval = $voucherPreview->evaluateFor($event->id, $subtotal);
+            $eval = $voucherPreview->evaluateFor($event->id, $subtotal, $ticketCount);
             if (! $eval['valid']) {
                 throw ValidationException::withMessages(['voucher_code' => $eval['message']]);
             }
@@ -304,7 +305,7 @@ class RegistrationController extends Controller
                 if (! $voucher) {
                     throw ValidationException::withMessages(['voucher_code' => 'Kode voucher tidak ditemukan.']);
                 }
-                $eval = $voucher->evaluateFor($event->id, (float) $total);
+                $eval = $voucher->evaluateFor($event->id, (float) $total, count($validated['participants']));
                 if (! $eval['valid']) {
                     throw ValidationException::withMessages(['voucher_code' => $eval['message']]);
                 }
@@ -357,6 +358,7 @@ class RegistrationController extends Controller
             'event_id' => 'required|integer|exists:events,id',
             'code' => 'required|string|max:50',
             'subtotal' => 'required|numeric|min:0',
+            'ticket_count' => 'nullable|integer|min:1',
         ]);
 
         $code = strtoupper(trim($validated['code']));
@@ -371,7 +373,11 @@ class RegistrationController extends Controller
             ]);
         }
 
-        $result = $voucher->evaluateFor((int) $validated['event_id'], (float) $validated['subtotal']);
+        $result = $voucher->evaluateFor(
+            (int) $validated['event_id'],
+            (float) $validated['subtotal'],
+            (int) ($validated['ticket_count'] ?? 1)
+        );
 
         return response()->json([
             'valid' => $result['valid'],

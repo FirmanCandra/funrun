@@ -66,8 +66,9 @@
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Tipe Potongan *</label>
                     <select name="discount_type" id="create-discount-type" onchange="toggleMaxDiscount('create')"
                         class="w-full border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <option value="fixed" {{ old('discount_type') === 'fixed' ? 'selected' : '' }}>Nominal (Rp)</option>
+                        <option value="fixed" {{ old('discount_type') === 'fixed' ? 'selected' : '' }}>Nominal Potongan (Rp)</option>
                         <option value="percent" {{ old('discount_type') === 'percent' ? 'selected' : '' }}>Persentase (%)</option>
+                        <option value="set_price" {{ old('discount_type') === 'set_price' ? 'selected' : '' }}>Harga Jadi per Tiket (Rp)</option>
                     </select>
                 </div>
 
@@ -253,8 +254,9 @@
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Tipe Potongan</label>
                     <select id="edit-discount-type" name="discount_type" onchange="toggleMaxDiscount('edit')"
                         class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700">
-                        <option value="fixed">Nominal (Rp)</option>
+                        <option value="fixed">Nominal Potongan (Rp)</option>
                         <option value="percent">Persentase (%)</option>
+                        <option value="set_price">Harga Jadi per Tiket (Rp)</option>
                     </select>
                 </div>
             </div>

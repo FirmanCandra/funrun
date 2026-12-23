@@ -12,6 +12,7 @@ class Voucher extends Model
 
     public const TYPE_FIXED = 'fixed';
     public const TYPE_PERCENT = 'percent';
+    public const TYPE_SET_PRICE = 'set_price';
 
     protected $guarded = [];
 
@@ -32,9 +33,9 @@ class Voucher extends Model
     }
 
     /**
-     * Validasi voucher terhadap event dan subtotal pesanan, lalu hitung diskonnya.
+     * Validasi voucher terhadap event, subtotal, dan jumlah tiket pesanan, lalu hitung diskonnya.
      */
-    public function evaluateFor(int $eventId, float $subtotal): array
+    public function evaluateFor(int $eventId, float $subtotal, int $ticketCount = 1): array
     {
         if (! $this->is_active) {
             return ['valid' => false, 'message' => 'Kode voucher ini sedang tidak aktif.', 'discount' => 0.0, 'final_total' => $subtotal];
@@ -72,6 +73,9 @@ class Voucher extends Model
             if ($this->max_discount !== null && (float) $this->max_discount > 0) {
                 $discount = min($discount, (float) $this->max_discount);
             }
+        } elseif ($this->discount_type === self::TYPE_SET_PRICE) {
+            $targetTotal = max(1, $ticketCount) * (float) $this->discount_value;
+            $discount = max(0.0, $subtotal - $targetTotal);
         } else {
             $discount = (float) $this->discount_value;
         }
@@ -95,6 +99,10 @@ class Voucher extends Model
                 $text .= ' (maks. Rp ' . number_format((float) $this->max_discount, 0, ',', '.') . ')';
             }
             return $text;
+        }
+
+        if ($this->discount_type === self::TYPE_SET_PRICE) {
+            return 'Harga Jadi Rp ' . number_format((float) $this->discount_value, 0, ',', '.') . '/tiket';
         }
 
         return 'Rp ' . number_format((float) $this->discount_value, 0, ',', '.');
