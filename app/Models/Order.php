@@ -23,6 +23,7 @@ class Order extends Model
 
     protected $casts = [
         'total_amount' => 'decimal:2',
+        'discount_amount' => 'decimal:2',
         'verified_at' => 'datetime',
     ];
 

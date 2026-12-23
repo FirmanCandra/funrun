@@ -9,6 +9,7 @@ use App\Models\EventPaymentAccount;
 use App\Models\Order;
 use App\Models\Participant;
 use App\Models\Ticket;
+use App\Models\Voucher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -111,12 +112,14 @@ class RegistrationController extends Controller
         // Field bawaan yang aktif dan field tambahan diambil dari konfigurasi
         // formulir milik event ini, bukan dari daftar tetap.
         $formFields = EventFormField::activeFor($eventId);
+        $kategoriCadangan = $categories->first();
 
         $rules = [
             // event_id berasal dari input tersembunyi, jadi wajib diikat ke event nyata.
             'event_id' => 'required|integer|exists:events,id',
             'payment_account_id' => ['required', Rule::in($paymentAccounts->pluck('id')->all())],
-            'proof' => 'required|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'voucher_code' => 'nullable|string|max:50',
+            'proof' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
 
             // Tidak ada field peserta yang dipaksakan di sini. Seluruh aturannya
             // disusun dari konfigurasi formulir milik event, di perulangan bawah.
@@ -138,21 +141,46 @@ class RegistrationController extends Controller
         ];
 
         $attributes = [];
+        $participantsInput = (array) $request->input('participants', []);
 
+        // Aturan field bawaan & field tambahan tanpa filter kategori diterapkan per wildcard,
+        // sedangkan field tambahan yang terikat kategori tertentu divalidasi per indeks peserta.
         foreach ($formFields as $field) {
-            $path = $field->is_core
-                ? 'participants.*.'.$field->key
-                : 'participants.*.custom.'.$field->key;
+            $hasCategoryFilter = ! $field->is_core && ! empty($field->applicable_categories);
 
-            $rules[$path] = $this->rulesForField($field, $validCategories);
-            $attributes[$path] = strtolower($field->label);
+            if (! $hasCategoryFilter) {
+                $path = $field->is_core
+                    ? 'participants.*.'.$field->key
+                    : 'participants.*.custom.'.$field->key;
 
-            // Label buatan admin dipakai apa adanya di pesan galat.
-            $messages[$path.'.required'] = $field->label.' wajib diisi.';
-            $messages[$path.'.in'] = $field->label.' yang dipilih tidak valid.';
+                $rules[$path] = $this->rulesForField($field, $validCategories);
+                $attributes[$path] = strtolower($field->label);
 
-            if ($field->required && $field->type === EventFormField::TYPE_CONSENT) {
-                $messages[$path.'.accepted'] = $field->label.' harus disetujui.';
+                $messages[$path.'.required'] = $field->label.' wajib diisi.';
+                $messages[$path.'.in'] = $field->label.' yang dipilih tidak valid.';
+                if ($field->type === EventFormField::TYPE_FILE) {
+                    $messages[$path.'.mimes'] = $field->label.' harus berupa JPG, PNG, WEBP, atau PDF.';
+                    $messages[$path.'.max'] = 'Ukuran '.$field->label.' maksimal 2 MB.';
+                }
+                if ($field->required && $field->type === EventFormField::TYPE_CONSENT) {
+                    $messages[$path.'.accepted'] = $field->label.' harus disetujui.';
+                }
+            } else {
+                foreach (array_keys($participantsInput) as $idx) {
+                    $rowCat = $participantsInput[$idx]['category'] ?? ($kategoriCadangan->code ?? null);
+                    $path = "participants.{$idx}.custom.{$field->key}";
+                    if ($field->appliesToCategory($rowCat)) {
+                        $rules[$path] = $this->rulesForField($field, $validCategories);
+                    } else {
+                        $rules[$path] = ['nullable'];
+                    }
+                    $attributes[$path] = strtolower($field->label);
+                    $messages[$path.'.required'] = $field->label.' wajib diisi.';
+                    if ($field->type === EventFormField::TYPE_FILE) {
+                        $messages[$path.'.mimes'] = $field->label.' harus berupa JPG, PNG, WEBP, atau PDF.';
+                        $messages[$path.'.max'] = 'Ukuran '.$field->label.' maksimal 2 MB.';
+                    }
+                }
             }
         }
 
@@ -166,15 +194,39 @@ class RegistrationController extends Controller
         $event = $this->resolveEvent($jsonEvent ?? ['id' => $eventId]);
         $categoryByCode = $categories->keyBy('code');
 
-        // Kalau admin mematikan pilihan kategori, seluruh peserta memakai
-        // kategori pertama event ini — harga dan kode BIB tetap punya sumber.
-        $kategoriCadangan = $categories->first();
+        // Hitung subtotal lebih dulu untuk memastikan apakah bukti transfer wajib (total > 0)
+        $subtotal = 0;
+        foreach ($validated['participants'] as $row) {
+            $cat = $categoryByCode->get($row['category'] ?? null) ?: $kategoriCadangan;
+            $subtotal += (float) ($cat->price ?? 0);
+        }
 
-        $proofPath = $request->file('proof')->store('proofs', 'public');
+        $voucherCodeInput = strtoupper(trim((string) ($validated['voucher_code'] ?? '')));
+        $previewDiscount = 0;
+        if ($voucherCodeInput !== '') {
+            $voucherPreview = Voucher::where('code', $voucherCodeInput)->first();
+            if (! $voucherPreview) {
+                throw ValidationException::withMessages(['voucher_code' => 'Kode voucher tidak ditemukan.']);
+            }
+            $eval = $voucherPreview->evaluateFor($event->id, $subtotal);
+            if (! $eval['valid']) {
+                throw ValidationException::withMessages(['voucher_code' => $eval['message']]);
+            }
+            $previewDiscount = $eval['discount'];
+        }
+
+        $expectedTotal = max(0, $subtotal - $previewDiscount);
+        if ($expectedTotal > 0 && ! $request->hasFile('proof')) {
+            throw ValidationException::withMessages(['proof' => 'Bukti transfer wajib diunggah.']);
+        }
+
+        $proofPath = $request->hasFile('proof')
+            ? $request->file('proof')->store('proofs', 'public')
+            : null;
 
         $account = $paymentAccounts->firstWhere('id', (int) $validated['payment_account_id']);
 
-        $order = DB::transaction(function () use ($validated, $event, $categoryByCode, $kategoriCadangan, $proofPath, $request, $formFields, $account) {
+        $order = DB::transaction(function () use ($validated, $event, $categoryByCode, $kategoriCadangan, $proofPath, $request, $formFields, $account, $voucherCodeInput) {
             $order = Order::create([
                 'order_code' => Order::generateCode(),
                 'user_id' => $request->user()->id,
@@ -193,7 +245,7 @@ class RegistrationController extends Controller
 
             $total = 0;
 
-            foreach ($validated['participants'] as $row) {
+            foreach ($validated['participants'] as $idx => $row) {
                 // Kategori dipakai untuk harga dan kode BIB. Kalau field-nya
                 // dimatikan admin, pakai kategori pertama event ini.
                 $category = $categoryByCode->get($row['category'] ?? null) ?: $kategoriCadangan;
@@ -208,15 +260,25 @@ class RegistrationController extends Controller
                     'custom_data' => [],
                 ];
 
-                // Hanya field yang diaktifkan admin event yang ikut disimpan.
+                // Hanya field yang diaktifkan admin event (dan sesuai kategori peserta) yang ikut disimpan.
                 foreach ($formFields as $field) {
                     if ($field->is_core) {
                         $attributes[$field->key] = $this->normalizeValue($field, $row[$field->key] ?? null);
                     } else {
-                        $attributes['custom_data'][$field->key] = $this->normalizeValue(
-                            $field,
-                            $row['custom'][$field->key] ?? null
-                        );
+                        if (! $field->appliesToCategory($categoryCode)) {
+                            continue;
+                        }
+                        if ($field->type === EventFormField::TYPE_FILE) {
+                            $uploadedFile = $request->file("participants.{$idx}.custom.{$field->key}");
+                            $attributes['custom_data'][$field->key] = $uploadedFile
+                                ? $uploadedFile->store('form_uploads', 'public')
+                                : null;
+                        } else {
+                            $attributes['custom_data'][$field->key] = $this->normalizeValue(
+                                $field,
+                                $row['custom'][$field->key] ?? null
+                            );
+                        }
                     }
                 }
 
@@ -235,7 +297,27 @@ class RegistrationController extends Controller
                 $total += $price;
             }
 
-            $order->update(['total_amount' => $total]);
+            $discountAmount = 0;
+            $appliedCode = null;
+            if ($voucherCodeInput !== '') {
+                $voucher = Voucher::where('code', $voucherCodeInput)->lockForUpdate()->first();
+                if (! $voucher) {
+                    throw ValidationException::withMessages(['voucher_code' => 'Kode voucher tidak ditemukan.']);
+                }
+                $eval = $voucher->evaluateFor($event->id, (float) $total);
+                if (! $eval['valid']) {
+                    throw ValidationException::withMessages(['voucher_code' => $eval['message']]);
+                }
+                $discountAmount = $eval['discount'];
+                $appliedCode = $voucher->code;
+                $voucher->increment('used_count');
+            }
+
+            $order->update([
+                'voucher_code' => $appliedCode,
+                'discount_amount' => $discountAmount,
+                'total_amount' => max(0, $total - $discountAmount),
+            ]);
 
             return $order;
         });
@@ -266,6 +348,41 @@ class RegistrationController extends Controller
         return view('registration-success', compact('order'));
     }
 
+    /**
+     * Validasi kode voucher secara live dari halaman checkout.
+     */
+    public function checkVoucher(Request $request)
+    {
+        $validated = $request->validate([
+            'event_id' => 'required|integer|exists:events,id',
+            'code' => 'required|string|max:50',
+            'subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $code = strtoupper(trim($validated['code']));
+        $voucher = Voucher::where('code', $code)->first();
+
+        if (! $voucher) {
+            return response()->json([
+                'valid' => false,
+                'message' => 'Kode voucher "' . $code . '" tidak ditemukan.',
+                'discount' => 0,
+                'final_total' => (float) $validated['subtotal'],
+            ]);
+        }
+
+        $result = $voucher->evaluateFor((int) $validated['event_id'], (float) $validated['subtotal']);
+
+        return response()->json([
+            'valid' => $result['valid'],
+            'message' => $result['message'],
+            'voucher_code' => $voucher->code,
+            'discount_label' => $voucher->discountLabel(),
+            'discount' => $result['discount'],
+            'final_total' => $result['final_total'],
+        ]);
+    }
+
     // ===== Helper =====
 
     /**
@@ -276,6 +393,15 @@ class RegistrationController extends Controller
         // Persetujuan: kalau wajib harus dicentang, kalau tidak boleh dilewati.
         if ($field->type === EventFormField::TYPE_CONSENT) {
             return $field->required ? ['accepted'] : ['nullable', 'boolean'];
+        }
+
+        if ($field->type === EventFormField::TYPE_FILE) {
+            return [
+                $field->required ? 'required' : 'nullable',
+                'file',
+                'mimes:jpg,jpeg,png,webp,pdf',
+                'max:2048',
+            ];
         }
 
         $rules = [$field->required ? 'required' : 'nullable'];

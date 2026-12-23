@@ -385,10 +385,13 @@ document.addEventListener('DOMContentLoaded', function() {
         if (Array.isArray(b.custom_fields) && b.custom_fields.length > 0) {
             extraHtml += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left mt-2.5">`;
             b.custom_fields.forEach(cf => {
+                const valHtml = cf.type === 'file'
+                    ? `<a href="${escapeHtml(cf.value)}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Lihat Berkas &rarr;</a>`
+                    : escapeHtml(cf.value);
                 extraHtml += `
                     <div class="bg-blue-50/50 rounded-lg px-3 py-2 border border-blue-100">
                         <div class="text-[10px] uppercase tracking-wider font-semibold text-blue-600">${escapeHtml(cf.label)}</div>
-                        <div class="text-xs font-semibold text-slate-800 mt-0.5 break-words">${escapeHtml(cf.value)}</div>
+                        <div class="text-xs font-semibold text-slate-800 mt-0.5 break-words">${valHtml}</div>
                     </div>
                 `;
             });

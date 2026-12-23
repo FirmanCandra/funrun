@@ -20,6 +20,7 @@ Route::get('/event/{identifier}', [HomeController::class, 'showEvent'])->name('e
 Route::middleware(['auth', 'role:user'])->group(function () {
     Route::get('/register-event', [RegistrationController::class, 'showRegistrationForm'])->name('event.register');
     Route::post('/register-event', [RegistrationController::class, 'submitRegistration']);
+    Route::post('/register-event/check-voucher', [RegistrationController::class, 'checkVoucher'])->name('event.check-voucher');
     Route::get('/registration-success', [RegistrationController::class, 'success'])->name('registration.success');
 
     // Detail pesanan + unggah ulang bukti kalau ditolak admin
@@ -108,6 +109,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/admins/bulk-delete', [AdminController::class, 'bulkDestroyAdmin'])->name('admins.bulk-destroy');
         Route::put('/admins/{id}', [AdminController::class, 'updateAdmin'])->name('admins.update');
         Route::delete('/admins/{id}', [AdminController::class, 'destroyAdmin'])->name('admins.destroy');
+
+        // Voucher & Diskon Management (Super Admin)
+        Route::get('/vouchers', [AdminController::class, 'vouchers'])->name('vouchers');
+        Route::post('/vouchers', [AdminController::class, 'storeVoucher'])->name('vouchers.store');
+        Route::put('/vouchers/{id}', [AdminController::class, 'updateVoucher'])->name('vouchers.update');
+        Route::post('/vouchers/{id}/toggle', [AdminController::class, 'toggleVoucher'])->name('vouchers.toggle');
+        Route::delete('/vouchers/{id}', [AdminController::class, 'destroyVoucher'])->name('vouchers.destroy');
 
         // Banner Slider Management
         Route::get('/banners', [AdminController::class, 'banners'])->name('banners');

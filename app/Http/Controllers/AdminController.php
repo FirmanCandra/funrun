@@ -431,7 +431,10 @@ class AdminController extends Controller
             if ($ans !== '' && $ans !== '-') {
                 $customAnswers[] = [
                     'label' => $field->label,
-                    'value' => $ans,
+                    'type' => $field->type,
+                    'value' => $field->type === \App\Models\EventFormField::TYPE_FILE
+                        ? url('/storage/' . ltrim($ans, '/'))
+                        : $ans,
                 ];
             }
         }
@@ -1760,13 +1763,14 @@ class AdminController extends Controller
 
         $coreFields = $event->formFields()->where('is_core', true)->get();
         $customFields = $event->formFields()->where('is_core', false)->get();
+        $categories = $event->categories()->get();
 
         // Dropdown pemilih event, hanya relevan untuk super admin.
         $events = auth()->user()->isSuperAdmin()
             ? \App\Models\Event::orderBy('id')->get()
             : collect([$event]);
 
-        return view('admin.form-fields', compact('event', 'coreFields', 'customFields', 'events'));
+        return view('admin.form-fields', compact('event', 'coreFields', 'customFields', 'events', 'categories'));
     }
 
     public function storeFormField(Request $request)
@@ -1779,10 +1783,14 @@ class AdminController extends Controller
             'placeholder' => 'nullable|string|max:255',
             'help_text' => 'nullable|string|max:255',
             'required' => 'nullable|boolean',
+            'applicable_categories' => 'nullable|array',
+            'applicable_categories.*' => 'string|max:50',
         ], [
             'label.required' => 'Nama pertanyaan wajib diisi.',
             'type.in' => 'Tipe field tidak dikenal.',
         ]);
+
+        $applicable = array_values(array_filter((array) $request->input('applicable_categories', [])));
 
         \App\Models\EventFormField::create([
             'event_id' => $event->id,
@@ -1792,6 +1800,7 @@ class AdminController extends Controller
             'is_core' => false,
             'enabled' => true,
             'required' => $request->boolean('required'),
+            'applicable_categories' => ! empty($applicable) ? $applicable : null,
             'placeholder' => $request->placeholder,
             'help_text' => $request->help_text,
             'sort_order' => (int) $event->formFields()->max('sort_order') + 10,
@@ -1811,6 +1820,8 @@ class AdminController extends Controller
             'placeholder' => 'nullable|string|max:255',
             'help_text' => 'nullable|string|max:255',
             'sort_order' => 'nullable|integer|min:0',
+            'applicable_categories' => 'nullable|array',
+            'applicable_categories.*' => 'string|max:50',
         ]);
 
         $data = [
@@ -1827,11 +1838,17 @@ class AdminController extends Controller
 
         // Tipe field bawaan tidak boleh diubah — kolomnya sudah tetap di
         // tabel participants.
-        if (! $field->is_core && $request->filled('type')) {
-            $request->validate([
-                'type' => \Illuminate\Validation\Rule::in(array_keys(\App\Models\EventFormField::CUSTOM_TYPES)),
-            ]);
-            $data['type'] = $request->type;
+        if (! $field->is_core) {
+            if ($request->filled('type')) {
+                $request->validate([
+                    'type' => \Illuminate\Validation\Rule::in(array_keys(\App\Models\EventFormField::CUSTOM_TYPES)),
+                ]);
+                $data['type'] = $request->type;
+            }
+            if (! $request->wantsJson()) {
+                $applicable = array_values(array_filter((array) $request->input('applicable_categories', [])));
+                $data['applicable_categories'] = ! empty($applicable) ? $applicable : null;
+            }
         }
 
         $field->update($data);
@@ -1865,6 +1882,8 @@ class AdminController extends Controller
             'fields.*.type' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Models\EventFormField::CUSTOM_TYPES))],
             'fields.*.enabled' => 'nullable|boolean',
             'fields.*.required' => 'nullable|boolean',
+            'fields.*.applicable_categories' => 'nullable|array',
+            'fields.*.applicable_categories.*' => 'string|max:50',
         ]);
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $event) {
@@ -1888,8 +1907,12 @@ class AdminController extends Controller
                     $data['sort_order'] = (int) $item['sort_order'];
                 }
 
-                if (! $field->is_core && ! empty($item['type'])) {
-                    $data['type'] = $item['type'];
+                if (! $field->is_core) {
+                    if (! empty($item['type'])) {
+                        $data['type'] = $item['type'];
+                    }
+                    $applicable = array_values(array_filter((array) ($item['applicable_categories'] ?? [])));
+                    $data['applicable_categories'] = ! empty($applicable) ? $applicable : null;
                 }
 
                 $field->update($data);
@@ -2121,6 +2144,125 @@ class AdminController extends Controller
 
         return redirect()->route('admin.banners')
             ->with('success', 'Banner slider berhasil dihapus.');
+    }
+
+    // ===== VOUCHER MANAGEMENT (SUPER ADMIN) =====
+
+    public function vouchers()
+    {
+        $this->checkSuperAdmin();
+        $vouchers = \App\Models\Voucher::with('event')->latest()->get();
+        $events = \App\Models\Event::orderBy('id')->get();
+
+        return view('admin.vouchers', compact('vouchers', 'events'));
+    }
+
+    public function storeVoucher(Request $request)
+    {
+        $this->checkSuperAdmin();
+
+        $code = strtoupper(trim((string) $request->input('code', '')));
+        $request->merge(['code' => $code]);
+
+        $validated = $request->validate([
+            'code' => 'required|string|max:50|alpha_dash|unique:vouchers,code',
+            'name' => 'nullable|string|max:255',
+            'event_id' => 'nullable|exists:events,id',
+            'discount_type' => 'required|in:fixed,percent',
+            'discount_value' => 'required|numeric|min:1',
+            'max_discount' => 'nullable|numeric|min:0',
+            'min_purchase' => 'nullable|numeric|min:0',
+            'usage_limit' => 'nullable|integer|min:1',
+            'valid_from' => 'nullable|date',
+            'valid_until' => 'nullable|date|after_or_equal:valid_from',
+        ], [
+            'code.unique' => 'Kode voucher tersebut sudah digunakan.',
+            'code.alpha_dash' => 'Kode voucher hanya boleh huruf, angka, tanda hubung (-), atau garis bawah (_).',
+            'discount_value.min' => 'Nilai potongan minimal 1.',
+            'valid_until.after_or_equal' => 'Tanggal berakhir harus sama atau setelah tanggal mulai.',
+        ]);
+
+        if ($validated['discount_type'] === 'percent' && (float) $validated['discount_value'] > 100) {
+            return redirect()->back()->withInput()->with('error', 'Persentase diskon tidak boleh lebih dari 100%.');
+        }
+
+        \App\Models\Voucher::create([
+            'code' => $validated['code'],
+            'name' => $validated['name'] ?? null,
+            'event_id' => $validated['event_id'] ?: null,
+            'discount_type' => $validated['discount_type'],
+            'discount_value' => $validated['discount_value'],
+            'max_discount' => $validated['discount_type'] === 'percent' ? ($validated['max_discount'] ?? null) : null,
+            'min_purchase' => $validated['min_purchase'] ?? 0,
+            'usage_limit' => $validated['usage_limit'] ?? null,
+            'valid_from' => $validated['valid_from'] ?? null,
+            'valid_until' => $validated['valid_until'] ?? null,
+            'is_active' => $request->boolean('is_active', true),
+        ]);
+
+        return redirect()->route('admin.vouchers')->with('success', 'Voucher "' . $validated['code'] . '" berhasil dibuat!');
+    }
+
+    public function updateVoucher(Request $request, $id)
+    {
+        $this->checkSuperAdmin();
+        $voucher = \App\Models\Voucher::findOrFail($id);
+
+        $code = strtoupper(trim((string) $request->input('code', '')));
+        $request->merge(['code' => $code]);
+
+        $validated = $request->validate([
+            'code' => 'required|string|max:50|alpha_dash|unique:vouchers,code,' . $voucher->id,
+            'name' => 'nullable|string|max:255',
+            'event_id' => 'nullable|exists:events,id',
+            'discount_type' => 'required|in:fixed,percent',
+            'discount_value' => 'required|numeric|min:1',
+            'max_discount' => 'nullable|numeric|min:0',
+            'min_purchase' => 'nullable|numeric|min:0',
+            'usage_limit' => 'nullable|integer|min:1',
+            'valid_from' => 'nullable|date',
+            'valid_until' => 'nullable|date|after_or_equal:valid_from',
+        ]);
+
+        if ($validated['discount_type'] === 'percent' && (float) $validated['discount_value'] > 100) {
+            return redirect()->back()->with('error', 'Persentase diskon tidak boleh lebih dari 100%.');
+        }
+
+        $voucher->update([
+            'code' => $validated['code'],
+            'name' => $validated['name'] ?? null,
+            'event_id' => $validated['event_id'] ?: null,
+            'discount_type' => $validated['discount_type'],
+            'discount_value' => $validated['discount_value'],
+            'max_discount' => $validated['discount_type'] === 'percent' ? ($validated['max_discount'] ?? null) : null,
+            'min_purchase' => $validated['min_purchase'] ?? 0,
+            'usage_limit' => $validated['usage_limit'] ?? null,
+            'valid_from' => $validated['valid_from'] ?? null,
+            'valid_until' => $validated['valid_until'] ?? null,
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        return redirect()->route('admin.vouchers')->with('success', 'Voucher "' . $voucher->code . '" berhasil diperbarui!');
+    }
+
+    public function toggleVoucher($id)
+    {
+        $this->checkSuperAdmin();
+        $voucher = \App\Models\Voucher::findOrFail($id);
+        $voucher->update(['is_active' => ! $voucher->is_active]);
+
+        return redirect()->route('admin.vouchers')
+            ->with('success', 'Voucher "' . $voucher->code . '" ' . ($voucher->is_active ? 'diaktifkan' : 'dinonaktifkan') . '.');
+    }
+
+    public function destroyVoucher($id)
+    {
+        $this->checkSuperAdmin();
+        $voucher = \App\Models\Voucher::findOrFail($id);
+        $code = $voucher->code;
+        $voucher->delete();
+
+        return redirect()->route('admin.vouchers')->with('success', 'Voucher "' . $code . '" berhasil dihapus.');
     }
 
     public function clearSystemCache()

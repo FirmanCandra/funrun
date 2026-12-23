@@ -181,6 +181,24 @@
                                 <input type="number" name="sort_order" value="{{ $field->sort_order }}" min="0"
                                     class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                             </div>
+
+                            @if($categories->isNotEmpty())
+                            <div class="md:col-span-4 pt-1">
+                                <span class="block text-[11px] font-medium text-slate-500 mb-1.5">
+                                    Khusus kategori tertentu <span class="text-slate-400">(kosongkan jika berlaku untuk semua kategori)</span>:
+                                </span>
+                                <div class="flex flex-wrap gap-3">
+                                    @foreach($categories as $cat)
+                                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                                            <input type="checkbox" name="applicable_categories[]" value="{{ $cat->code }}"
+                                                {{ in_array($cat->code, $field->applicable_categories ?? [], true) ? 'checked' : '' }}
+                                                class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                            <span>{{ $cat->name }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+                            @endif
                         </div>
 
                         <div class="flex flex-wrap items-center gap-4 sm:gap-5 whitespace-nowrap">
@@ -256,6 +274,24 @@
                     class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
         </div>
+
+        @if($categories->isNotEmpty())
+        <div class="pt-1">
+            <label class="block text-xs font-medium text-slate-500 mb-1.5">
+                Khusus kategori tertentu <span class="text-slate-400">(opsional — kosongkan jika tampil untuk semua kategori)</span>
+            </label>
+            <div class="flex flex-wrap gap-2.5">
+                @foreach($categories as $cat)
+                    <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+                        <input type="checkbox" name="applicable_categories[]" value="{{ $cat->code }}"
+                            {{ in_array($cat->code, old('applicable_categories', []), true) ? 'checked' : '' }}
+                            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span>{{ $cat->name }}</span>
+                    </label>
+                @endforeach
+            </div>
+        </div>
+        @endif
 
         <div class="flex items-center justify-between gap-4 flex-wrap pt-2">
             <label class="flex items-center gap-2 cursor-pointer">
@@ -374,6 +410,14 @@
             if (typeEl) {
                 addInput('type', typeEl.value);
             }
+
+            row.querySelectorAll('input[name="applicable_categories[]"]:checked').forEach(cb => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = `fields[${index}][applicable_categories][]`;
+                input.value = cb.value;
+                container.appendChild(input);
+            });
         });
 
         document.getElementById('bulk-form-fields-form').submit();

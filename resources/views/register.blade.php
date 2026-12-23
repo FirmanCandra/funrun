@@ -234,6 +234,43 @@
                             <div id="summaryLines" class="rounded-btn border border-line dark:border-slate-800 bg-gray-50 dark:bg-slate-900/60 p-4 space-y-3"></div>
                         </div>
 
+                        {{-- Input Kode Voucher --}}
+                        <div class="pt-3 border-t border-line dark:border-slate-800">
+                            <label for="voucherCodeInput" class="block text-xs text-ink-500 dark:text-slate-400 uppercase tracking-widest font-semibold mb-2">
+                                Kode Voucher (Opsional)
+                            </label>
+                            <input type="hidden" name="voucher_code" id="appliedVoucherCode" value="{{ old('voucher_code') }}">
+                            <div class="flex gap-2">
+                                <input type="text" id="voucherCodeInput" value="{{ old('voucher_code') }}"
+                                    placeholder="Masukkan kode voucher..."
+                                    oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '')"
+                                    class="field flex-1 text-sm font-mono uppercase py-2">
+                                <button type="button" id="btnApplyVoucher"
+                                    class="px-4 py-2 rounded-btn bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition-colors whitespace-nowrap">
+                                    Terapkan
+                                </button>
+                                <button type="button" id="btnRemoveVoucher"
+                                    class="hidden px-3 py-2 rounded-btn bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors whitespace-nowrap">
+                                    Hapus
+                                </button>
+                            </div>
+                            <p id="voucherMessage" class="hidden text-xs mt-1.5 font-medium"></p>
+                            @error('voucher_code')
+                                <p class="text-xs text-red-600 mt-1.5 font-medium">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div id="discountSummaryRow" class="hidden space-y-1.5 pt-3 border-t border-line dark:border-slate-800 text-sm">
+                            <div class="flex justify-between items-center text-ink-500 dark:text-slate-400">
+                                <span>Subtotal</span>
+                                <span id="summarySubtotal">Rp 0</span>
+                            </div>
+                            <div class="flex justify-between items-center text-emerald-600 dark:text-emerald-400 font-semibold">
+                                <span>Diskon (<span id="summaryVoucherLabel"></span>)</span>
+                                <span id="summaryDiscount">- Rp 0</span>
+                            </div>
+                        </div>
+
                         <div class="flex justify-between items-center pt-4 border-t border-line dark:border-slate-800">
                             <span class="text-ink-900 dark:text-white font-bold">Total Pembayaran</span>
                             <span class="font-display text-2xl font-bold text-accent-600 dark:text-orange-400" id="summaryTotal">Rp 0</span>
@@ -291,11 +328,165 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnSubmit = document.getElementById('btnSubmit');
     const stepIcon2 = document.getElementById('stepIcon2');
 
-    const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
+    const voucherCodeInput = document.getElementById('voucherCodeInput');
+    const appliedVoucherCode = document.getElementById('appliedVoucherCode');
+    const btnApplyVoucher = document.getElementById('btnApplyVoucher');
+    const btnRemoveVoucher = document.getElementById('btnRemoveVoucher');
+    const voucherMessage = document.getElementById('voucherMessage');
+    const discountSummaryRow = document.getElementById('discountSummaryRow');
+    const summarySubtotal = document.getElementById('summarySubtotal');
+    const summaryVoucherLabel = document.getElementById('summaryVoucherLabel');
+    const summaryDiscount = document.getElementById('summaryDiscount');
+
+    let currentSubtotal = 0;
+    let currentDiscount = 0;
+
+    const rupiah = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 
     function cards() {
         return Array.from(list.querySelectorAll('.participant-card'));
     }
+
+    function updateConditionalFields(card) {
+        const select = card.querySelector('.category-select');
+        const selectedCategory = select ? select.value : kategoriCadangan;
+
+        card.querySelectorAll('[data-field-wrapper]').forEach(wrapper => {
+            let allowed = [];
+            try {
+                allowed = JSON.parse(wrapper.dataset.applicableCategories || '[]');
+            } catch (e) {
+                allowed = [];
+            }
+
+            const isVisible = !Array.isArray(allowed) || allowed.length === 0 || allowed.includes(selectedCategory);
+            const isRequired = wrapper.dataset.fieldRequired === '1';
+
+            wrapper.classList.toggle('hidden', !isVisible);
+
+            wrapper.querySelectorAll('input, select, textarea').forEach(el => {
+                if (el.type === 'hidden') return;
+                el.disabled = !isVisible;
+                if (isVisible && isRequired) {
+                    el.setAttribute('required', 'required');
+                } else {
+                    el.removeAttribute('required');
+                }
+            });
+        });
+    }
+
+    function refreshSubmitButton() {
+        const finalTotal = Math.max(0, currentSubtotal - currentDiscount);
+        if (finalTotal === 0) {
+            proofInput.removeAttribute('required');
+        } else {
+            proofInput.setAttribute('required', 'required');
+        }
+        const ready = finalTotal === 0 || proofInput.files.length > 0;
+        btnSubmit.disabled = !ready;
+        btnSubmit.classList.toggle('opacity-50', !ready);
+        btnSubmit.classList.toggle('cursor-not-allowed', !ready);
+        btnSubmit.classList.toggle('bg-gray-300', !ready);
+        btnSubmit.classList.toggle('text-gray-600', !ready);
+        btnSubmit.classList.toggle('btn-primary', ready);
+    }
+
+    function renderTotals() {
+        const finalTotal = Math.max(0, currentSubtotal - currentDiscount);
+        if (currentDiscount > 0 && appliedVoucherCode.value) {
+            discountSummaryRow.classList.remove('hidden');
+            summarySubtotal.textContent = rupiah(currentSubtotal);
+            summaryVoucherLabel.textContent = appliedVoucherCode.value;
+            summaryDiscount.textContent = '- ' + rupiah(currentDiscount);
+        } else {
+            discountSummaryRow.classList.add('hidden');
+        }
+        summaryTotal.textContent = rupiah(finalTotal);
+        paymentTotalText.textContent = rupiah(finalTotal);
+        refreshSubmitButton();
+    }
+
+    async function verifyVoucher(code, silent = false) {
+        if (!code) return;
+
+        if (!silent) {
+            btnApplyVoucher.disabled = true;
+            btnApplyVoucher.textContent = '...';
+        }
+
+        try {
+            const res = await fetch('{{ route("event.check-voucher") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                },
+                body: JSON.stringify({
+                    event_id: {{ $event['id'] }},
+                    code: code,
+                    subtotal: currentSubtotal,
+                }),
+            });
+
+            const data = await res.json();
+            voucherMessage.classList.remove('hidden', 'text-emerald-600', 'text-red-600');
+
+            if (data.valid) {
+                appliedVoucherCode.value = data.voucher_code;
+                voucherCodeInput.value = data.voucher_code;
+                voucherCodeInput.readOnly = true;
+                currentDiscount = Number(data.discount) || 0;
+                voucherMessage.textContent = data.message;
+                voucherMessage.classList.add('text-emerald-600');
+                btnApplyVoucher.classList.add('hidden');
+                btnRemoveVoucher.classList.remove('hidden');
+            } else {
+                appliedVoucherCode.value = '';
+                voucherCodeInput.readOnly = false;
+                currentDiscount = 0;
+                voucherMessage.textContent = data.message || 'Voucher tidak valid.';
+                voucherMessage.classList.add('text-red-600');
+                btnApplyVoucher.classList.remove('hidden');
+                btnRemoveVoucher.classList.add('hidden');
+            }
+            renderTotals();
+        } catch (err) {
+            if (!silent) {
+                voucherMessage.classList.remove('hidden', 'text-emerald-600');
+                voucherMessage.classList.add('text-red-600');
+                voucherMessage.textContent = 'Gagal memverifikasi voucher. Coba lagi.';
+            }
+        } finally {
+            btnApplyVoucher.disabled = false;
+            btnApplyVoucher.textContent = 'Terapkan';
+        }
+    }
+
+    function removeVoucher() {
+        appliedVoucherCode.value = '';
+        voucherCodeInput.value = '';
+        voucherCodeInput.readOnly = false;
+        currentDiscount = 0;
+        voucherMessage.classList.add('hidden');
+        btnApplyVoucher.classList.remove('hidden');
+        btnRemoveVoucher.classList.add('hidden');
+        renderTotals();
+    }
+
+    btnApplyVoucher?.addEventListener('click', () => {
+        const code = (voucherCodeInput.value || '').trim().toUpperCase();
+        if (!code) {
+            voucherMessage.classList.remove('hidden', 'text-emerald-600');
+            voucherMessage.classList.add('text-red-600');
+            voucherMessage.textContent = 'Masukkan kode voucher terlebih dahulu.';
+            return;
+        }
+        verifyVoucher(code);
+    });
+
+    btnRemoveVoucher?.addEventListener('click', removeVoucher);
 
     // Nomor urut dan nama field harus selalu rapat 0..n-1 setelah tambah/hapus.
     function reindex() {
@@ -306,6 +497,7 @@ document.addEventListener('DOMContentLoaded', function () {
             card.querySelector('.participant-number').textContent = i + 1;
             card.querySelector('.participant-number-text').textContent = i + 1;
             card.querySelector('.btn-remove-participant').classList.toggle('hidden', cards().length <= 1);
+            updateConditionalFields(card);
         });
 
         const full = cards().length >= MAX_TICKETS;
@@ -341,13 +533,18 @@ document.addEventListener('DOMContentLoaded', function () {
                 '<div class="font-semibold text-accent-600 whitespace-nowrap"></div>';
             line.querySelector('.font-semibold').textContent = label;
             line.querySelector('.text-xs').textContent = info.name;
-            line.querySelector('.font-semibold').textContent = rupiah(info.price);
+            line.querySelectorAll('.font-semibold')[1].textContent = rupiah(info.price);
             summaryLines.appendChild(line);
         });
 
+        currentSubtotal = total;
         summaryCount.textContent = cards().length;
-        summaryTotal.textContent = rupiah(total);
-        paymentTotalText.textContent = rupiah(total);
+
+        if (appliedVoucherCode.value) {
+            verifyVoucher(appliedVoucherCode.value, true);
+        } else {
+            renderTotals();
+        }
     }
 
     // Kosongkan isian pada kartu hasil duplikasi.
@@ -356,7 +553,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const clone = cards()[0].cloneNode(true);
         clone.querySelectorAll('input').forEach(input => {
-            if (input.type === 'file') return;
+            if (input.type === 'file') {
+                input.value = '';
+                return;
+            }
             // Checkbox cukup dilepas centangnya; value-nya ('1') harus tetap.
             if (input.type === 'checkbox' || input.type === 'radio') {
                 input.checked = false;
@@ -386,20 +586,27 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     list.addEventListener('input', updateSummary);
-    list.addEventListener('change', updateSummary);
+    list.addEventListener('change', function (e) {
+        if (e.target.classList.contains('category-select')) {
+            const card = e.target.closest('.participant-card');
+            if (card) updateConditionalFields(card);
+        }
+        updateSummary();
+    });
 
     // Langkah 2 baru terbuka setelah data peserta valid.
     btnNext.addEventListener('click', function () {
         const inputs = list.querySelectorAll('input[required], select[required], textarea[required]');
         for (const input of inputs) {
+            if (input.disabled) continue;
             if (!input.checkValidity()) {
                 input.reportValidity();
                 return;
             }
         }
 
-        const niks = Array.from(list.querySelectorAll('.nik-input')).map(i => i.value.trim());
-        const duplicate = niks.find((nik, i) => niks.indexOf(nik) !== i);
+        const niks = Array.from(list.querySelectorAll('.nik-input')).filter(i => !i.disabled).map(i => i.value.trim());
+        const duplicate = niks.find((nik, i) => nik !== '' && niks.indexOf(nik) !== i);
         if (duplicate) {
             alert('NIK ' + duplicate + ' dipakai lebih dari satu peserta. Setiap peserta harus punya NIK berbeda.');
             return;
@@ -412,20 +619,13 @@ document.addEventListener('DOMContentLoaded', function () {
         paymentSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
 
-    proofInput.addEventListener('change', function () {
-        const ready = proofInput.files.length > 0;
-        btnSubmit.disabled = !ready;
-        btnSubmit.classList.toggle('opacity-50', !ready);
-        btnSubmit.classList.toggle('cursor-not-allowed', !ready);
-        btnSubmit.classList.toggle('bg-gray-300', !ready);
-        btnSubmit.classList.toggle('text-gray-600', !ready);
-        btnSubmit.classList.toggle('btn-primary', ready);
-        
-        
-    });
+    proofInput.addEventListener('change', refreshSubmitButton);
 
     reindex();
     updateSummary();
+    if (appliedVoucherCode.value) {
+        verifyVoucher(appliedVoucherCode.value, true);
+    }
 
     // Kalau validasi server gagal, langkah 2 dibuka lagi supaya tidak bingung.
     @if($errors->any())

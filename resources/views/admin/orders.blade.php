@@ -147,6 +147,11 @@
 
                             <td class="px-6 py-4 font-semibold text-slate-800 whitespace-nowrap">
                                 Rp {{ number_format((float) $order->total_amount, 0, ',', '.') }}
+                                @if($order->voucher_code && (float) $order->discount_amount > 0)
+                                    <div class="text-[11px] text-emerald-700 font-medium mt-0.5">
+                                        Voucher {{ $order->voucher_code }} (-Rp {{ number_format((float) $order->discount_amount, 0, ',', '.') }})
+                                    </div>
+                                @endif
                             </td>
 
                             <td class="px-6 py-4">

@@ -23,6 +23,8 @@ class EventFormField extends Model
 
     public const TYPE_CONSENT = 'consent';
 
+    public const TYPE_FILE = 'file';
+
     /** Tipe yang boleh dipilih admin saat membuat field tambahan. */
     public const CUSTOM_TYPES = [
         self::TYPE_TEXT => 'Teks singkat',
@@ -30,6 +32,7 @@ class EventFormField extends Model
         self::TYPE_NUMBER => 'Angka',
         self::TYPE_DATE => 'Tanggal',
         self::TYPE_CONSENT => 'Persetujuan (centang)',
+        self::TYPE_FILE => 'Upload File / Foto (Kartu Pelajar / KTA)',
     ];
 
     /**
@@ -85,6 +88,7 @@ class EventFormField extends Model
         'is_core' => 'boolean',
         'enabled' => 'boolean',
         'required' => 'boolean',
+        'applicable_categories' => 'array',
     ];
 
     public function event()
@@ -98,11 +102,27 @@ class EventFormField extends Model
     }
 
     /**
+     * Cek apakah field ini berlaku untuk kategori peserta tertentu.
+     */
+    public function appliesToCategory(?string $categoryCode): bool
+    {
+        if (empty($this->applicable_categories)) {
+            return true;
+        }
+
+        if ($categoryCode === null || $categoryCode === '') {
+            return false;
+        }
+
+        return in_array($categoryCode, $this->applicable_categories, true);
+    }
+
+    /**
      * Field yang mengisi lebar penuh di form (bukan setengah kolom).
      */
     public function isFullWidth(): bool
     {
-        return in_array($this->type, [self::TYPE_TEXTAREA, self::TYPE_CONSENT], true);
+        return in_array($this->type, [self::TYPE_TEXTAREA, self::TYPE_CONSENT, self::TYPE_FILE], true);
     }
 
     /**

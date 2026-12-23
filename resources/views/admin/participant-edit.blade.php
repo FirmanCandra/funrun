@@ -107,9 +107,19 @@
         </div>
         <dl class="divide-y divide-slate-100">
             @foreach($customFields as $field)
+                @php $ans = $participant->customAnswer($field); @endphp
                 <div class="px-6 py-4 flex flex-wrap justify-between gap-3">
                     <dt class="text-sm text-slate-500">{{ $field->label }}</dt>
-                    <dd class="text-sm font-medium text-slate-800 text-right">{{ $participant->customAnswer($field) }}</dd>
+                    <dd class="text-sm font-medium text-slate-800 text-right">
+                        @if($field->type === \App\Models\EventFormField::TYPE_FILE && $ans !== '-' && $ans !== '')
+                            <a href="{{ url('/storage/' . ltrim($ans, '/')) }}" target="_blank" rel="noopener"
+                                class="text-blue-600 hover:underline font-semibold">
+                                Lihat / Unduh Berkas &rarr;
+                            </a>
+                        @else
+                            {{ $ans }}
+                        @endif
+                    </dd>
                 </div>
             @endforeach
         </dl>

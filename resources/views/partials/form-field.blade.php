@@ -28,7 +28,10 @@
     $selectClass = 'field';
 @endphp
 
-<div class="{{ $field->isFullWidth() ? 'md:col-span-2' : '' }}">
+<div class="{{ $field->isFullWidth() ? 'md:col-span-2' : '' }}"
+     data-field-wrapper
+     data-applicable-categories='@json($field->applicable_categories ?? [])'
+     data-field-required="{{ $field->required ? '1' : '0' }}">
     @if ($field->type === EventFormField::TYPE_CONSENT)
 
         <label class="flex items-start gap-3 cursor-pointer bg-gray-50 dark:bg-slate-800/60 border border-line dark:border-slate-700 rounded-btn p-4">
@@ -98,6 +101,14 @@
             <input type="number" step="any" name="{{ $name }}" value="{{ $value }}"
                 {{ $field->required ? 'required' : '' }} placeholder="{{ $field->placeholder }}"
                 class="{{ $inputClass }}">
+
+        @elseif ($field->type === EventFormField::TYPE_FILE)
+            <div class="rounded-btn border border-line dark:border-slate-700 bg-gray-50 dark:bg-slate-800/60 p-3.5">
+                <input type="file" name="{{ $name }}" accept="image/*,.pdf"
+                    {{ $field->required ? 'required' : '' }}
+                    class="block w-full text-sm text-ink-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-brand-600 file:text-white hover:file:bg-brand-700 cursor-pointer">
+                <p class="text-[11px] text-ink-500 dark:text-slate-400 mt-1.5">Format JPG, PNG, WEBP, atau PDF. Maksimal 2 MB.</p>
+            </div>
 
         @else
             <input type="text" name="{{ $name }}" value="{{ $value }}" {{ $field->required ? 'required' : '' }}
